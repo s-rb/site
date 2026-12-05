@@ -48,6 +48,13 @@ table {
 
 /* end of reset */
 
+/* A4 page box for browser print and for the automated PDF build.
+   Keep in sync with scripts/generate-cv-pdf.mjs. */
+@page {
+	size: A4;
+	margin: 12mm 10mm;
+}
+
 
 
 body {
