@@ -48,12 +48,13 @@ table {
 
 /* end of reset */
 
-/* A4 page box for browser print and for the automated PDF build.
-   Keep in sync with scripts/generate-cv-pdf.mjs. */
+/* A4 page box used by the browser print dialog and the automated PDF build.
+   Vertical margin is deliberately small: 12mm pushed the CV to a third page. */
 @page {
 	size: A4;
-	margin: 12mm 10mm;
+	margin: 8mm 10mm;
 }
+
 
 
 
@@ -62,7 +63,7 @@ body {
 	font-size: 10pt;
 	line-height: 1.35em;
 	/*also written as...  font: normal normal 400 100%/1.5em;*/
-	font-family: Verdana,sans-serif;
+	font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
 	/*margin-top: 1em;
 	margin-left: 1em;*/
 }
@@ -110,7 +111,7 @@ li ul {
 h1,h2,h3,h4 {
 	font-weight: 600;
 	line-height: 1.5;
-	font-family: Cousine,Verdana,sans-serif;
+	font-family: Cousine, Arial, "Liberation Sans", Helvetica, sans-serif;
 	/*width: 65%;*/
 
 }

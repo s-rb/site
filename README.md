@@ -42,8 +42,12 @@ page to A4 with Playwright, then commits `cv/Roman_Surkov_CV.pdf` there. This
 repository only downloads the result, so `assets/files/cv.pdf` and the PDF on
 `s-rb/s-rb` are always the same file.
 
-The print layout is `media/cv-print.css`. Its `@page` rule fixes the A4 format
-used by both the browser print dialog and the automated build.
+The print layout is `media/cv-print.css`. Its `@page` rule fixes the A4 page
+box for both the browser print dialog and the automated build. Keep the
+vertical margin at 8mm: larger values push the CV to a third page, because the
+Linux CI runner substitutes a wider font for Verdana. The font stack therefore
+starts with Arial/Liberation Sans, which have matching metrics on Linux and
+macOS.
 
 ## How to edit
 
