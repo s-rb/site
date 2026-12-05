@@ -3,15 +3,32 @@
 - Inspired by [Markdown-CV](https://github.com/elipapa/markdown-cv) - as a base for CV-to-pdf feature
 
 ---
-## How to edit:
-- Edit CV data: [_data/cv_data.yml](_data/cv_data.yml)
-- Remove old cv.pdf's here: [assets/files/cv.pdf](assets/files/cv.pdf) and [assets/files/Roman Surkoff_CV.pdf](assets/files/Roman Surkoff_CV.pdf)
-- Run in terminal `jekyll serve`
-- Go to website in browser `http://127.0.0.1:4000`
-- Go to CV page `http://127.0.0.1:4000/cv`
-- Click CV.pdf button and print pdf cv document
-- Copy it to [assets/files/cv.pdf](assets/files/cv.pdf) and [assets/files/Roman Surkoff_CV.pdf](assets/files/Roman Surkoff_CV.pdf)
-- Commit changes
+## Where the content lives
+
+Resume data, icons, project screenshots and the CV PDF all come from a single
+source repository: https://github.com/s-rb/s-rb
+
+| Content | Source path in `s-rb/s-rb` | Local path here |
+| --- | --- | --- |
+| Resume data | `_data/cv_data.yml` | `_data/cv_data.yml` |
+| Projects | `_data/projects.yml` | `_data/projects.yml` |
+| Tech stack | `_data/tech-stack.yml` | `_data/tech-stack.yml` |
+| Icons | `assets/images/icons/*.svg` | `assets/images/icons/*.svg` |
+| Project screenshots | `assets/images/projects/*.png` | `assets/images/projects/*.png` |
+| CV PDF | `cv/Roman_Surkov_CV.pdf` | `assets/files/cv.pdf` |
+
+Do not edit these files here: the GitHub Actions workflow overwrites them on
+every build. Change them in `s-rb/s-rb` and push.
+
+## How to edit
+
+1. Update the YAML in `s-rb/s-rb/_data`.
+2. Push to `s-rb/s-rb`.
+3. The `Deploy Jekyll site to Pages` workflow in this repository downloads the
+   data and assets, rebuilds the site and deploys it.
+
+The download only uses `raw.githubusercontent.com`, so it does not depend on
+the GitHub API rate limit and needs no token.
 
 ## Deploy to GitHub Pages:
 1. **Set up Action Permissions:**

@@ -1,15 +1,13 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-# Sample workflow for building and deploying a Jekyll site to GitHub Pages
 name: Deploy Jekyll site to Pages
 
 on:
   # Runs on pushes targeting the default branch
   push:
     branches: ["master"]
+
+  # Lets another repository (s-rb/s-rb) start the site rebuild after data changes
+  repository_dispatch:
+    types: [resume-data-updated]
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
@@ -20,14 +18,11 @@ permissions:
   pages: write
   id-token: write
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
 concurrency:
   group: "pages"
   cancel-in-progress: false
 
 jobs:
-  # Build job
   build:
     runs-on: ubuntu-22.04
     steps:
@@ -36,59 +31,97 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      # Обновление данных из внешнего репозитория
-      - name: Update data from s-rb repository
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install sync helper dependencies
+        run: npm install --no-save js-yaml
+
+      # Resume data and shared assets have a single source of truth:
+      # https://github.com/s-rb/s-rb. Only raw.githubusercontent.com is used,
+      # so there is no API rate limit and no token is needed.
+      - name: Sync data and assets from s-rb/s-rb
         if: "!contains(github.event.head_commit.message, '[skip ci]')"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p _data
+          set -euo pipefail
+          BASE="https://raw.githubusercontent.com/s-rb/s-rb/main"
+
+          mkdir -p _data assets/images/icons assets/images/projects assets/files
+
           for file in cv_data.yml projects.yml tech-stack.yml; do
-            echo "Downloading $file..."
-            status=$(curl -s -w "%{http_code}" \
-              -H "Authorization: token $GH_TOKEN" \
-              -H "Accept: application/vnd.github.v3.raw" \
-              -L "https://api.github.com/repos/s-rb/s-rb/contents/_data/$file" \
-              -o "_data/$file")
-            if [ "$status" -ne 200 ]; then
-              echo "❌ Failed to download $file, status: $status"
-              exit 1
-            fi
-            sleep 1
+            echo "Downloading _data/$file..."
+            curl -fsSL "$BASE/_data/$file" -o "_data/$file"
           done
 
-          if git diff --exit-code _data/; then
-            echo "✅ No changes in data files"
+          # Icons and project screenshots are referenced from the YAML files,
+          # so the list is derived from the data itself.
+          node - <<'NODE'
+          const fs = require("fs");
+          const yaml = require("js-yaml");
+          const files = new Set();
+
+          const stack = yaml.load(fs.readFileSync("_data/tech-stack.yml", "utf8")) || {};
+          for (const group of ["primary", "secondary", "hobby"]) {
+            for (const item of stack[group] || []) {
+              if (item && item.icon) files.add(`assets/images/icons/${item.icon}`);
+            }
+          }
+          files.add("assets/images/icons/pdf.svg");
+
+          const projects = yaml.load(fs.readFileSync("_data/projects.yml", "utf8")) || [];
+          for (const project of projects) {
+            if (project && project.image) files.add(project.image);
+          }
+
+          fs.writeFileSync(".sync-list.txt", [...files].join("\n") + "\n");
+          NODE
+
+          # Assets are best-effort: a missing file must not break the deploy,
+          # the previously committed copy stays in place.
+          while IFS= read -r path; do
+            [ -z "$path" ] && continue
+            mkdir -p "$(dirname "$path")"
+            curl -fsSL "$BASE/$path" -o "$path" || echo "WARN: cannot download $path"
+          done < .sync-list.txt
+
+          rm -f .sync-list.txt
+
+          # One canonical CV file name, shared with the portfolio site.
+          curl -fsSL "$BASE/cv/Roman_Surkov_CV.pdf" -o assets/files/cv.pdf \
+            || echo "WARN: cannot download CV"
+
+          if git diff --quiet -- _data assets; then
+            echo "No changes in resume data or assets"
           else
-            echo "🔄 Data files changed, committing and pushing"
+            echo "Resume data changed, committing"
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add _data/*.yml
-            git commit -m "Update data from s-rb repository [skip ci]"
+            git add _data assets/images assets/files
+            git commit -m "Update resume data from s-rb/s-rb [skip ci]"
             git push
           fi
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@8575951200e472d5f2d95c625da0c7bec8217c42 # v1.161.0
         with:
-          ruby-version: '3.2' # Not needed with a .ruby-version file
-          bundler-cache: true # runs 'bundle install' and caches installed gems automatically
-          cache-version: 0 # Increment this number if you need to re-download cached gems
+          ruby-version: '3.2'
+          bundler-cache: true
+          cache-version: 0
+
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v5
 
       - name: Build with Jekyll
-        # Outputs to the './_site' directory by default
         run: bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"
         env:
           JEKYLL_ENV: production
 
       - name: Upload artifact
-        # Automatically uploads an artifact from the './_site' directory by default
         uses: actions/upload-pages-artifact@v3
 
-  # Deployment job
   deploy:
     environment:
       name: github-pages
