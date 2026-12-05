@@ -5,10 +5,10 @@
 ---
 ## Where the content lives
 
-Resume data, icons, project screenshots and the CV PDF all come from a single
-source repository: https://github.com/s-rb/s-rb
+This repository only renders pages. The content comes from a single source:
+https://github.com/s-rb/s-rb
 
-| Content | Source path in `s-rb/s-rb` | Local path here |
+| Content | Source in `s-rb/s-rb` | Local path |
 | --- | --- | --- |
 | Resume data | `_data/cv_data.yml` | `_data/cv_data.yml` |
 | Projects | `_data/projects.yml` | `_data/projects.yml` |
@@ -17,18 +17,40 @@ source repository: https://github.com/s-rb/s-rb
 | Project screenshots | `assets/images/projects/*.png` | `assets/images/projects/*.png` |
 | CV PDF | `cv/Roman_Surkov_CV.pdf` | `assets/files/cv.pdf` |
 
-Do not edit these files here: the GitHub Actions workflow overwrites them on
-every build. Change them in `s-rb/s-rb` and push.
+**Do not edit these files here.** The workflow overwrites them on every build.
+
+## How the content arrives
+
+`.github/workflows/jekyll.yml` runs on every push to `master` and on a manual
+dispatch. It:
+
+1. downloads the three YAML files and the CV PDF with `curl` from
+   `raw.githubusercontent.com` (no GitHub API, no token, no rate limit);
+2. derives the icon and screenshot list from the YAML itself, so a new entry in
+   `cv_data.yml` / `projects.yml` / `tech-stack.yml` is published automatically;
+3. commits the changes back with `[skip ci]` when the data actually changed;
+4. builds the site and deploys it to GitHub Pages.
+
+Missing assets are reported as warnings and never break the deploy: the
+previously committed file stays in place.
+
+## Where the CV PDF comes from
+
+The PDF is not printed by hand anymore. The `Generate CV PDF` workflow in
+`s-rb/s-rb` builds this repository with the fresh data and renders the `/cv`
+page to A4 with Playwright, then commits `cv/Roman_Surkov_CV.pdf` there. This
+repository only downloads the result, so `assets/files/cv.pdf` and the PDF on
+`s-rb/s-rb` are always the same file.
+
+The print layout is `media/cv-print.css`. Its `@page` rule fixes the A4 format
+used by both the browser print dialog and the automated build.
 
 ## How to edit
 
-1. Update the YAML in `s-rb/s-rb/_data`.
+1. Change the YAML in `s-rb/s-rb/_data`.
 2. Push to `s-rb/s-rb`.
-3. The `Deploy Jekyll site to Pages` workflow in this repository downloads the
-   data and assets, rebuilds the site and deploys it.
-
-The download only uses `raw.githubusercontent.com`, so it does not depend on
-the GitHub API rate limit and needs no token.
+3. That repository regenerates the PDF; this workflow picks up data, assets and
+   PDF on the next build.
 
 ## Deploy to GitHub Pages:
 1. **Set up Action Permissions:**
