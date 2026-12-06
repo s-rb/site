@@ -1,18 +1,26 @@
 name: Deploy Jekyll site to Pages
 
 on:
-  # Runs on pushes targeting the default branch
+  # Пуш в master: правки вёрстки, стилей, скриптов самого сайта.
   push:
     branches: ["master"]
 
-  # Lets another repository (s-rb/s-rb) start the site rebuild after data changes
+  # Данные живут в s-rb/s-rb, и GitHub не умеет будить workflow в другом
+  # репозитории без personal access token. Поэтому сайт сам периодически
+  # проверяет источник: если данные изменились, шаг sync коммитит их, а
+  # сборка ниже подхватывает свежий коммит. Интервал меняется здесь.
+  schedule:
+    - cron: "*/15 * * * *"
+
+  # Ручной запуск: кнопка в UI или `gh workflow run jekyll.yml`.
+  workflow_dispatch:
+
+  # Задел на будущее: внешний триггер из s-rb/s-rb. Сам по себе не работает,
+  # нужен PAT с правом actions:write и вызов dispatch из другого репозитория.
   repository_dispatch:
     types: [resume-data-updated]
 
-  # Allows you to run this workflow manually from the Actions tab
-  workflow_dispatch:
-
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
+# Нужны права на запись: шаг sync коммитит обновлённые данные.
 permissions:
   contents: write
   pages: write
@@ -23,8 +31,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  # Скачивает данные и ассеты из s-rb/s-rb и коммитит их, если они изменились.
+  # Отдельная задача нужна, чтобы на расписании не гонять сборку и деплой,
+  # когда данных новых нет.
+  sync:
     runs-on: ubuntu-22.04
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,11 +52,11 @@ jobs:
       - name: Install sync helper dependencies
         run: npm install --no-save js-yaml
 
-      # Resume data and shared assets have a single source of truth:
-      # https://github.com/s-rb/s-rb. Only raw.githubusercontent.com is used,
-      # so there is no API rate limit and no token is needed.
+      # Единственный источник данных: https://github.com/s-rb/s-rb
+      # Используется только raw.githubusercontent.com: без GitHub API, без
+      # токена, без ограничения на число запросов.
       - name: Sync data and assets from s-rb/s-rb
-        if: "!contains(github.event.head_commit.message, '[skip ci]')"
+        id: sync
         run: |
           set -euo pipefail
           BASE="https://raw.githubusercontent.com/s-rb/s-rb/main"
@@ -55,8 +68,8 @@ jobs:
             curl -fsSL "$BASE/_data/$file" -o "_data/$file"
           done
 
-          # Icons and project screenshots are referenced from the YAML files,
-          # so the list is derived from the data itself.
+          # Иконки и скриншоты перечислены в самих YAML, поэтому список
+          # выводится из данных: новый пункт в YAML не требует правок здесь.
           node - <<'NODE'
           const fs = require("fs");
           const yaml = require("js-yaml");
@@ -78,8 +91,8 @@ jobs:
           fs.writeFileSync(".sync-list.txt", [...files].join("\n") + "\n");
           NODE
 
-          # Assets are best-effort: a missing file must not break the deploy,
-          # the previously committed copy stays in place.
+          # Ассеты скачиваются по возможности: отсутствующий файл не ломает
+          # деплой, остаётся ранее закоммиченная копия.
           while IFS= read -r path; do
             [ -z "$path" ] && continue
             mkdir -p "$(dirname "$path")"
@@ -88,20 +101,41 @@ jobs:
 
           rm -f .sync-list.txt
 
-          # One canonical CV file name, shared with the portfolio site.
+          # Одно каноническое имя PDF, общее с сайтом на React.
           curl -fsSL "$BASE/cv/Roman_Surkov_CV.pdf" -o assets/files/cv.pdf \
             || echo "WARN: cannot download CV"
 
           if git diff --quiet -- _data assets; then
             echo "No changes in resume data or assets"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "Resume data changed, committing"
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add _data assets/images assets/files
+            # [skip ci] обязателен: иначе коммит запустит этот же workflow
+            # заново и получится бесконечный цикл.
             git commit -m "Update resume data from s-rb/s-rb [skip ci]"
             git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+
+  # Сборка и деплой. На расписании запускается только если sync нашёл новые
+  # данные, чтобы не пересобирать сайт каждые 15 минут без причины.
+  # На push и ручном запуске выполняется всегда.
+  build:
+    needs: sync
+    if: github.event_name != 'schedule' || needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      # ref_name - это master на push и на расписании, либо выбранная ветка при
+      # ручном запуске. Явный ref нужен, чтобы получить коммит, который только
+      # что сделал sync, а не снимок на момент старта workflow.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@8575951200e472d5f2d95c625da0c7bec8217c42 # v1.161.0

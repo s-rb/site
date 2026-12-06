@@ -21,41 +21,75 @@ https://github.com/s-rb/s-rb
 
 ## How and when the site is built
 
-The site is built and deployed by GitHub Actions, not locally and not on a
-server. The trigger is `.github/workflows/jekyll.yml`.
+Built and deployed by GitHub Actions (`.github/workflows/jekyll.yml`), not
+locally and not on a server. The workflow has two jobs:
 
-**The build does NOT start by itself when data changes in `s-rb/s-rb`.**
-Nothing notifies this repository. A build starts only from:
-
-| Trigger | How |
+| Job | What it does |
 | --- | --- |
-| Any push to `master` here | automatic |
-| A new commit touching data | automatic, from the sync step below |
-| Manual run | UI or `gh workflow run jekyll.yml` |
-| Empty commit | `git commit --allow-empty -m "Пересборка" && git push` |
+| `sync` | downloads data, icons, screenshots and the CV PDF from `s-rb/s-rb` and commits them when they changed |
+| `build` + `deploy` | builds Jekyll and publishes to GitHub Pages |
 
-So after editing the resume in `s-rb/s-rb`, run this workflow once:
+The site **updates itself** when the resume changes. GitHub cannot wake a
+workflow in another repository without a personal access token, so the
+repository checks the source on a schedule instead:
+
+```yaml
+on:
+  push:
+    branches: ["master"]
+  schedule:
+    - cron: "*/15 * * * *"   # интервал проверки данных
+  workflow_dispatch:
+```
+
+Every 15 minutes the `sync` job downloads the data from `s-rb/s-rb`. If nothing
+changed, it stops and the build is skipped, so the site is not rebuilt for
+nothing. If the data changed, `sync` commits it and the build runs in the same
+workflow.
+
+To change the interval, edit the `cron` line. Examples: `*/30 * * * *` for every
+30 minutes, `0 * * * *` for hourly.
+
+GitHub does not run scheduled workflows exactly on the minute and may delay
+them under load, usually by a few minutes.
+
+### When a build starts
+
+| Trigger | Build runs |
+| --- | --- |
+| Data changed in `s-rb/s-rb` | within 15 minutes, automatically |
+| Push to `master` here | immediately |
+| Manual run | immediately |
+| Data unchanged on schedule | no build, only a quick check |
+
+### Run it now, without waiting
 
 ```bash
 cd /Users/romansurkov/IdeaProjects/site
-git commit --allow-empty -m "Пересборка сайта с новыми данными"
+git commit --allow-empty -m "Пересборка сайта"
 git push
 ```
 
 Or in the browser:
 https://github.com/s-rb/site/actions/workflows/jekyll.yml -> `Run workflow`.
 
-If you only changed the site layout or styles here, a normal push is enough.
+Or with the GitHub CLI:
 
-The workflow has three relevant entry points: `push` to `master`, manual
-`workflow_dispatch`, and the unused `repository_dispatch` with type
-`resume-data-updated`. The last one exists for a future trigger from `s-rb/s-rb`
-and is not wired up yet: starting a workflow in another repository requires a
-personal access token, and the current setup avoids that on purpose.
+```bash
+gh workflow run jekyll.yml --repo s-rb/site
+gh run watch --repo s-rb/site
+```
 
-A build takes about a minute. The job stops on the first error, and a failed
+### Failure behaviour
+
+A build takes about a minute. The job stops on the first error and a failed
 build leaves the previously deployed site untouched: GitHub Pages keeps serving
 the last successful deployment.
+
+`repository_dispatch` with type `resume-data-updated` is declared for a future
+instant trigger from `s-rb/s-rb`. It is not wired up: that requires a personal
+access token with `actions: write` on this repository, and the schedule above
+achieves the same result without storing a token.
 
 ## How the content arrives
 
