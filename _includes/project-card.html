@@ -1,10 +1,16 @@
 <div class="columns is-centered is-multiline is-mobile">
     {% for project in site.data.projects %}
+    {% comment %}
+      Скриншоты готовятся в s-rb/s-rb: рядом с PNG лежит WebP того же размера,
+      который весит в 4-5 раз меньше. image-set позволяет браузеру выбрать WebP
+      и откатиться на PNG, если формат не поддерживается.
+    {% endcomment %}
+    {% assign webp = project.image | replace: '.png', '.webp' %}
     <div class="column has-text-centered is-paddingless is-marginless is-one-third-widescreen is-one-third-desktop is-one-third-fullhd is-one-third-tablet is-two-third-mobile is-three-quarters-touch"
          id="project-card">
         <a class="row" href="{{project.link}}" target="_blank">
             <div class="project-image-card image is-16by9 is-marginless"
-                 style="background-image: url({{project.image}});"></div>
+                 style="background-image: url({{project.image}}); background-image: image-set(url({{webp}}) type('image/webp'), url({{project.image}}) type('image/png'));"></div>
         </a>
         <div class="row card-content">
             <h1 class="title has-text-black is-size-4">{{ project.name }}</h1>

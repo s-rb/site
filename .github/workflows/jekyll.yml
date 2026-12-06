@@ -85,7 +85,12 @@ jobs:
 
           const projects = yaml.load(fs.readFileSync("_data/projects.yml", "utf8")) || [];
           for (const project of projects) {
-            if (project && project.image) files.add(project.image);
+            if (!project || !project.image) continue;
+            files.add(project.image);
+            // Рядом с PNG в источнике лежит WebP, который отдают оба сайта.
+            if (project.image.endsWith(".png")) {
+              files.add(project.image.replace(/\.png$/, ".webp"));
+            }
           }
 
           fs.writeFileSync(".sync-list.txt", [...files].join("\n") + "\n");
