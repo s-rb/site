@@ -19,20 +19,62 @@ https://github.com/s-rb/s-rb
 
 **Do not edit these files here.** The workflow overwrites them on every build.
 
+## How and when the site is built
+
+The site is built and deployed by GitHub Actions, not locally and not on a
+server. The trigger is `.github/workflows/jekyll.yml`.
+
+**The build does NOT start by itself when data changes in `s-rb/s-rb`.**
+Nothing notifies this repository. A build starts only from:
+
+| Trigger | How |
+| --- | --- |
+| Any push to `master` here | automatic |
+| A new commit touching data | automatic, from the sync step below |
+| Manual run | UI or `gh workflow run jekyll.yml` |
+| Empty commit | `git commit --allow-empty -m "Пересборка" && git push` |
+
+So after editing the resume in `s-rb/s-rb`, run this workflow once:
+
+```bash
+cd /Users/romansurkov/IdeaProjects/site
+git commit --allow-empty -m "Пересборка сайта с новыми данными"
+git push
+```
+
+Or in the browser:
+https://github.com/s-rb/site/actions/workflows/jekyll.yml -> `Run workflow`.
+
+If you only changed the site layout or styles here, a normal push is enough.
+
+The workflow has three relevant entry points: `push` to `master`, manual
+`workflow_dispatch`, and the unused `repository_dispatch` with type
+`resume-data-updated`. The last one exists for a future trigger from `s-rb/s-rb`
+and is not wired up yet: starting a workflow in another repository requires a
+personal access token, and the current setup avoids that on purpose.
+
+A build takes about a minute. The job stops on the first error, and a failed
+build leaves the previously deployed site untouched: GitHub Pages keeps serving
+the last successful deployment.
+
 ## How the content arrives
 
-`.github/workflows/jekyll.yml` runs on every push to `master` and on a manual
-dispatch. It:
+Every build starts with a sync step that pulls the content from `s-rb/s-rb`:
 
-1. downloads the three YAML files and the CV PDF with `curl` from
-   `raw.githubusercontent.com` (no GitHub API, no token, no rate limit);
+1. downloads `_data/*.yml`, the icons, the project screenshots and the CV PDF
+   with `curl` from `raw.githubusercontent.com` (no GitHub API, no token, no
+   rate limit);
 2. derives the icon and screenshot list from the YAML itself, so a new entry in
    `cv_data.yml` / `projects.yml` / `tech-stack.yml` is published automatically;
-3. commits the changes back with `[skip ci]` when the data actually changed;
-4. builds the site and deploys it to GitHub Pages.
+3. commits the changes back with `[skip ci]` when the data actually changed.
+   That commit does not start another build, which prevents an endless loop;
+4. builds the site with Jekyll and deploys it to GitHub Pages.
 
 Missing assets are reported as warnings and never break the deploy: the
 previously committed file stays in place.
+
+To check that the fresh data really arrived, look for the `Sync data and assets
+from s-rb/s-rb` step in the run log: it prints every downloaded file.
 
 ## Where the CV PDF comes from
 
